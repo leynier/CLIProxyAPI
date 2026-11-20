@@ -1,11 +1,11 @@
 package helps
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
@@ -607,11 +607,11 @@ func TestDetectClaudeCodeRequestRecognizesAgentSDKHaiku55Helpers(t *testing.T) {
 		payload    []byte
 		cfg        *config.Config
 	}{
-		{name: "sdk-ts title helper", userAgent: "claude-cli/2.1.322 (external, sdk-ts, agent-sdk/0.3.276)", entrypoint: "sdk-ts", subclient: "claude-code-sdk-ts", betas: titleBetas, payload: titlePayload},
-		{name: "sdk-ts web_search helper", userAgent: "claude-cli/2.1.322 (external, sdk-ts, agent-sdk/0.3.276)", entrypoint: "sdk-ts", subclient: "claude-code-sdk-ts", betas: webSearchBetas, payload: webSearchPayload},
+		{name: "sdk-ts title helper", userAgent: "claude-cli/2.1.345 (external, sdk-ts, agent-sdk/0.3.276)", entrypoint: "sdk-ts", subclient: "claude-code-sdk-ts", betas: titleBetas, payload: titlePayload},
+		{name: "sdk-ts web_search helper", userAgent: "claude-cli/2.1.345 (external, sdk-ts, agent-sdk/0.3.276)", entrypoint: "sdk-ts", subclient: "claude-code-sdk-ts", betas: webSearchBetas, payload: webSearchPayload},
 		{
 			name:       "configured t3-code title helper",
-			userAgent:  "claude-cli/2.1.322 (external, t3-code, agent-sdk/0.3.276)",
+			userAgent:  "claude-cli/2.1.357 (external, t3-code, agent-sdk/0.3.276)",
 			entrypoint: "t3-code",
 			subclient:  "claude-code-t3-code",
 			betas:      titleBetas,
@@ -639,7 +639,7 @@ func TestDetectClaudeCodeRequestRecognizesAgentSDKHaiku55Helpers(t *testing.T) {
 func TestDetectClaudeCodeRequestAcceptsConfiguredNativeEntrypoints(t *testing.T) {
 	payload := claudeCodeDetectionPayload(validClaudeCodeMetadataUserID)
 	headers := confirmedClaudeCodeHeaders()
-	headers.Set("User-Agent", "claude-cli/2.1.322 (external, t3-code, agent-sdk/0.3.276)")
+	headers.Set("User-Agent", "claude-cli/2.1.357 (external, t3-code, agent-sdk/0.3.276)")
 
 	if detection := DetectClaudeCodeRequest(headers, payload, false); detection.Confirmed || detection.NativeClient {
 		t.Fatalf("default detection = %#v, want unconfirmed without native-entrypoints config", detection)
@@ -659,9 +659,50 @@ func TestDetectClaudeCodeRequestAcceptsConfiguredNativeEntrypoints(t *testing.T)
 	}
 
 	missingBetaHeaders := confirmedClaudeCodeHeaders()
-	missingBetaHeaders.Set("User-Agent", "claude-cli/2.1.322 (external, t3-code, agent-sdk/0.3.276)")
+	missingBetaHeaders.Set("User-Agent", "claude-cli/2.1.357 (external, t3-code, agent-sdk/0.3.276)")
 	missingBetaHeaders.Del("Anthropic-Beta")
 	if unconfirmed := DetectClaudeCodeRequest(missingBetaHeaders, payload, false, cfg); unconfirmed.Confirmed || unconfirmed.StrongSignals {
 		t.Fatalf("configured entrypoint without strong signals = %#v, want unconfirmed", unconfirmed)
 	}
+}
+
+func TestDetectClaudeCodeRequestAcceptsBackgroundSessionXApp(t *testing.T) {
+	payload := claudeCodeDetectionPayload(validClaudeCodeMetadataUserID)
+
+	t.Run("messages", func(t *testing.T) {
+		headers := confirmedClaudeCodeHeaders()
+		headers.Set("X-App", "cli-bg")
+		detection := DetectClaudeCodeRequest(headers, payload, false)
+		if !detection.Confirmed || !detection.StrongSignals || !detection.NativeClient || !detection.XAppCLI {
+			t.Fatalf("detection = %#v, want confirmed native CLI for X-App: cli-bg", detection)
+		}
+	})
+
+	t.Run("count_tokens", func(t *testing.T) {
+		headers := confirmedClaudeCodeHeaders()
+		headers.Set("X-App", "cli-bg")
+		detection := DetectClaudeCodeRequest(headers, []byte(`{"messages":[]}`), true)
+		if !detection.Confirmed || !detection.StrongSignals || !detection.NativeClient || !detection.XAppCLI {
+			t.Fatalf("detection = %#v, want confirmed count_tokens for X-App: cli-bg", detection)
+		}
+	})
+
+	t.Run("measured_helper", func(t *testing.T) {
+		headers := measuredClaudeCodeHelperHeaders(claudeCodeHelperBetaProfile(true))
+		headers.Set("X-App", "cli-bg")
+		detection := DetectClaudeCodeRequest(headers, measuredClaudeCodeMinimalHelperPayload(), false)
+		if !detection.Confirmed || !detection.StrongSignals || !detection.NativeClient || !detection.HelperProfile || !detection.XAppCLI {
+			t.Fatalf("detection = %#v, want confirmed measured helper for X-App: cli-bg", detection)
+		}
+	})
+
+	t.Run("rejects_unknown_x_app", func(t *testing.T) {
+		for _, unknownApp := range []string{"cli-other", "web", "sdk"} {
+			headers := confirmedClaudeCodeHeaders()
+			headers.Set("X-App", unknownApp)
+			if detection := DetectClaudeCodeRequest(headers, payload, false); detection.Confirmed || detection.XAppCLI {
+				t.Fatalf("X-App %q detection = %#v, want unconfirmed", unknownApp, detection)
+			}
+		}
+	})
 }

@@ -124,9 +124,12 @@ func normalizedRoutingRuntimeState(cfg *config.Config) routingRuntimeState {
 	return state
 }
 
-func newFallbackSelector(strategy string) coreauth.Selector {
+func newFallbackSelector(strategy string, existing coreauth.Selector) coreauth.Selector {
 	switch strategy {
 	case "weighted-round-robin":
+		if weighted := coreauth.UnwrapWeightedRoundRobinSelector(existing); weighted != nil {
+			return weighted
+		}
 		return &coreauth.WeightedRoundRobinSelector{}
 	case "fill-first":
 		return &coreauth.FillFirstSelector{}
@@ -136,7 +139,11 @@ func newFallbackSelector(strategy string) coreauth.Selector {
 }
 
 func newRoutingSelector(state routingRuntimeState) coreauth.Selector {
-	selector := newFallbackSelector(state.strategy)
+	return newRoutingSelectorWithExisting(state, nil)
+}
+
+func newRoutingSelectorWithExisting(state routingRuntimeState, existing coreauth.Selector) coreauth.Selector {
+	selector := newFallbackSelector(state.strategy, existing)
 	if state.sessionAffinity {
 		subagents := state.sessionAffinitySubagents
 		var policies map[string]config.SessionAffinityOverride
@@ -148,7 +155,7 @@ func newRoutingSelector(state routingRuntimeState) coreauth.Selector {
 				strategy = state.strategy
 			}
 			overrides[provider] = coreauth.SessionAffinityProviderOverride{
-				Fallback:           newFallbackSelector(strategy),
+				Fallback:           newFallbackSelector(strategy, nil),
 				PriorityPrecedence: policy.Precedence == "priority",
 			}
 		}
@@ -297,6 +304,9 @@ func (s *Service) applyConfigRuntime(ctx context.Context, commit configCommit, s
 		return false
 	}
 	s.syncPluginModelRuntime(registrationCtx)
+	if ctx.Err() == nil && s.hooks.OnConfigApplied != nil {
+		s.hooks.OnConfigApplied(s, cfg)
+	}
 	return ctx.Err() == nil
 }
 
@@ -312,7 +322,7 @@ func (s *Service) applyManagerConfig(ctx context.Context, commit configCommit) b
 	}
 	routingState := normalizedRoutingRuntimeState(commit.cfg)
 	if s.appliedRoutingState == nil || *s.appliedRoutingState != routingState {
-		s.coreManager.SetSelector(newRoutingSelector(routingState))
+		s.coreManager.SetSelector(newRoutingSelectorWithExisting(routingState, s.coreManager.Selector()))
 		s.appliedRoutingState = &routingState
 	}
 	s.applyRetryConfig(commit.cfg)
