@@ -230,15 +230,23 @@ func (m *Manager) wrapStreamResult(ctx context.Context, auth *Auth, provider, re
 		}
 		emit := func(chunk cliproxyexecutor.StreamChunk) bool {
 			if chunk.Err != nil && !failed {
+				resultCtx := ctx
 				if ctxErr := ctx.Err(); ctxErr != nil {
 					if retryAfterFromError(chunk.Err) != nil {
 						m.recordCanceledUpstreamCooldown(ctx, auth, provider, resultModel, routeModel, opts, chunk.Err, ephemeralResult, executionSeq)
 						failed = true
 						return false
 					}
-					if !isRequestScopedError(chunk.Err) {
+					// An explicit upstream 502 can arrive after the client receives its
+					// translated error event and cancels. Preserve that neutral failure.
+					neutralUpstreamFailure := statusCodeFromError(chunk.Err) == http.StatusBadGateway &&
+						errorCodeFromError(chunk.Err) == ErrorCodeTransientTransport
+					if !isRequestScopedError(chunk.Err) && !neutralUpstreamFailure {
 						failed = true
 						return false
+					}
+					if neutralUpstreamFailure {
+						resultCtx = context.WithoutCancel(ctx)
 					}
 				}
 				failed = true
@@ -250,7 +258,7 @@ func (m *Manager) wrapStreamResult(ctx context.Context, auth *Auth, provider, re
 				result.RetryAfter = retryAfterFromError(chunk.Err)
 				result.CredentialScope = isCredentialScopedError(chunk.Err)
 				applyRequestScopedActionToResult(action, okAction, &result)
-				m.recordExecutionResult(ctx, result, auth, ephemeralResult)
+				m.recordExecutionResult(resultCtx, result, auth, ephemeralResult)
 				if okAction && !isRequestTerminatedError(chunk.Err) && !isRequestStopError(chunk.Err) && !isTOSViolationError(chunk.Err) {
 					if isRequestScopedStop(action, okAction) {
 						chunk.Err = wrapRequestStopError(chunk.Err)
