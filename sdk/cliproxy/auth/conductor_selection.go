@@ -2425,7 +2425,7 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 			} else {
 				accountingAuths = nil
 			}
-			transientAuthIDs = m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCandidates, model, now, opts.Headers)
+			transientAuthIDs = m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCandidates, provider, model, now, opts.Headers)
 			m.mu.RUnlock()
 		}
 		selectorCtx := selectorContextForAvailableAuths(ctx, selector, model)
@@ -2925,7 +2925,7 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 			} else {
 				accountingAuths = nil
 			}
-			transientAuthIDs = m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCandidates, model, now, opts.Headers)
+			transientAuthIDs = m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCandidates, "mixed", model, now, opts.Headers)
 			m.mu.RUnlock()
 		}
 		selectorCtx := selectorContextForAvailableAuths(ctx, selector, model)
