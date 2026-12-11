@@ -20,11 +20,11 @@ func TestProviderAffinityRuntimeStateIsCanonical(t *testing.T) {
 			"gemini": {Strategy: "fill-first", Precedence: "session"}, "ANTHROPIC": {Strategy: "round-robin", Precedence: "priority"},
 		}}}
 	a, b := normalizedRoutingRuntimeState(first), normalizedRoutingRuntimeState(second)
-	if a != b {
+	if !a.equal(b) {
 		t.Fatalf("equivalent override state differs: %+v vs %+v", a, b)
 	}
 	second.Routing.SessionAffinityOverrides["ANTHROPIC"] = internalconfig.SessionAffinityOverride{Precedence: "session"}
-	if a == normalizedRoutingRuntimeState(second) {
+	if a.equal(normalizedRoutingRuntimeState(second)) {
 		t.Fatal("effective change omitted from runtime equality")
 	}
 }
@@ -33,17 +33,17 @@ func TestProviderAffinityRuntimeStateIgnoresNoOpOverrides(t *testing.T) {
 	base := &internalconfig.Config{Routing: internalconfig.RoutingConfig{Strategy: "fill-first", SessionAffinity: true}}
 	state := normalizedRoutingRuntimeState(base)
 	base.Routing.SessionAffinityOverrides = map[string]internalconfig.SessionAffinityOverride{"claude": {}}
-	if got := normalizedRoutingRuntimeState(base); got != state {
+	if got := normalizedRoutingRuntimeState(base); !got.equal(state) {
 		t.Fatal("empty inherited override resets affinity")
 	}
 	base.Routing.SessionAffinityOverrides["claude"] = internalconfig.SessionAffinityOverride{Strategy: "ff", Precedence: "session"}
-	if got := normalizedRoutingRuntimeState(base); got != state {
+	if got := normalizedRoutingRuntimeState(base); !got.equal(state) {
 		t.Fatal("explicit global-equivalent override resets affinity")
 	}
 	base.Routing.SessionAffinityOverrides["claude"] = internalconfig.SessionAffinityOverride{Precedence: "priority"}
 	inherited := normalizedRoutingRuntimeState(base)
 	base.Routing.SessionAffinityOverrides["claude"] = internalconfig.SessionAffinityOverride{Strategy: "fill-first", Precedence: "priority"}
-	if got := normalizedRoutingRuntimeState(base); got != inherited {
+	if got := normalizedRoutingRuntimeState(base); !got.equal(inherited) {
 		t.Fatal("equivalent priority override resets affinity")
 	}
 }

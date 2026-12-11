@@ -331,14 +331,14 @@ func TestProviderAffinityPolicyTransientPreservationUsesEffectiveFallback(t *tes
 		manager := NewManager(nil, selector, nil)
 		auth := priorityPolicyAuth("zero-weight", "claude", 4)
 		auth.Attributes["weight"] = "0"
-		ids := manager.transientlyUnavailableSessionAffinityAuthIDs(context.Background(), selector, []*Auth{auth}, "mixed", "model", time.Now())
+		ids := manager.transientlyUnavailableSessionAffinityAuthIDs(context.Background(), selector, []*Auth{auth}, "mixed", "model", cliproxyexecutor.Options{}, time.Now())
 		_, retained := ids[auth.ID]
 		selector.Stop()
 		if retained != globalWeighted {
 			t.Fatalf("globalWeighted=%v retained=%v; effective override ignored", globalWeighted, retained)
 		}
 		ctx := withSessionAffinityRequestedProviders(context.Background(), map[string]struct{}{"claude": {}, "gemini": {}})
-		ids = manager.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, []*Auth{auth}, "mixed", "model", time.Now())
+		ids = manager.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, []*Auth{auth}, "mixed", "model", cliproxyexecutor.Options{}, time.Now())
 		_, retained = ids[auth.ID]
 		if retained == globalWeighted {
 			t.Fatalf("globalWeighted=%v retained=%v; heterogeneous request lost global fallback", globalWeighted, retained)

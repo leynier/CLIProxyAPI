@@ -25,6 +25,7 @@ type RemoteManagement = internalconfig.RemoteManagement
 type SessionAffinityOverride = internalconfig.SessionAffinityOverride
 type OAuthModelAlias = internalconfig.OAuthModelAlias
 type OAuthModelSetting = internalconfig.OAuthModelSetting
+type GoogleUltraConfig = internalconfig.GoogleUltraConfig
 type PayloadConfig = internalconfig.PayloadConfig
 type PayloadRule = internalconfig.PayloadRule
 type PayloadFilterRule = internalconfig.PayloadFilterRule

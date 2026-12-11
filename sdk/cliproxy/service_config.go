@@ -2,10 +2,11 @@ package cliproxy
 
 import (
 	"context"
-	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/MoeForge/moego/json"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor/helps"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/synthesizer"
@@ -57,12 +58,27 @@ type configCommit struct {
 }
 
 type routingRuntimeState struct {
-	strategy                 string
-	sessionAffinity          bool
-	sessionAffinityTTL       time.Duration
-	sessionAffinitySubagents bool
-	sessionAffinityRebindOn  string
-	sessionAffinityOverrides string
+	strategy                      string
+	sessionAffinity               bool
+	sessionAffinityTTL            time.Duration
+	sessionAffinitySubagents      bool
+	sessionAffinityRebindOn       string
+	sessionAffinityOverrides      string
+	sessionAffinityRebindOnModels []string
+}
+
+func (s routingRuntimeState) sameSelectorConfigExceptRebindOnModels(other routingRuntimeState) bool {
+	return s.strategy == other.strategy &&
+		s.sessionAffinity == other.sessionAffinity &&
+		s.sessionAffinityTTL == other.sessionAffinityTTL &&
+		s.sessionAffinitySubagents == other.sessionAffinitySubagents &&
+		s.sessionAffinityRebindOn == other.sessionAffinityRebindOn &&
+		s.sessionAffinityOverrides == other.sessionAffinityOverrides
+}
+
+func (s routingRuntimeState) equal(other routingRuntimeState) bool {
+	return s.sameSelectorConfigExceptRebindOnModels(other) &&
+		slices.Equal(s.sessionAffinityRebindOnModels, other.sessionAffinityRebindOnModels)
 }
 
 func normalizedRoutingRuntimeState(cfg *config.Config) routingRuntimeState {
@@ -101,6 +117,7 @@ func normalizedRoutingRuntimeState(cfg *config.Config) routingRuntimeState {
 		case coreauth.SessionAffinityRebindOnNever:
 			state.sessionAffinityRebindOn = coreauth.SessionAffinityRebindOnNever
 		}
+		state.sessionAffinityRebindOnModels = coreauth.NormalizeSessionAffinityRebindOnModels(cfg.Routing.SessionAffinityRebindOnModels)
 	}
 	if state.sessionAffinity {
 		if policies, err := cfg.Routing.NormalizedSessionAffinityOverrides(); err == nil && len(policies) > 0 {
@@ -165,6 +182,7 @@ func newRoutingSelectorWithExisting(state routingRuntimeState, existing coreauth
 			TTL:               state.sessionAffinityTTL,
 			SubagentAffinity:  &subagents,
 			RebindOn:          state.sessionAffinityRebindOn,
+			RebindOnModels:    state.sessionAffinityRebindOnModels,
 		})
 	}
 	return selector
@@ -260,7 +278,9 @@ func (s *Service) applyConfigRuntime(ctx context.Context, commit configCommit, s
 	}
 	s.applyDiscoveryConfigContext(ctx, cfg)
 	if s.kvStoreManaged.Load() {
-		s.applyKVStoreConfig(cfg)
+		if errKV := s.applyKVStoreConfig(cfg); errKV != nil {
+			log.Warnf("local kv store hot-reload did not take effect: %v", errKV)
+		}
 	}
 	if errContext := ctx.Err(); errContext != nil {
 		return false
@@ -321,9 +341,21 @@ func (s *Service) applyManagerConfig(ctx context.Context, commit configCommit) b
 		return false
 	}
 	routingState := normalizedRoutingRuntimeState(commit.cfg)
-	if s.appliedRoutingState == nil || *s.appliedRoutingState != routingState {
-		s.coreManager.SetSelector(newRoutingSelectorWithExisting(routingState, s.coreManager.Selector()))
-		s.appliedRoutingState = &routingState
+	if s.appliedRoutingState == nil || !s.appliedRoutingState.equal(routingState) {
+		if s.appliedRoutingState != nil &&
+			routingState.sessionAffinity &&
+			s.appliedRoutingState.sameSelectorConfigExceptRebindOnModels(routingState) {
+			if existingAffinity, ok := s.coreManager.Selector().(*coreauth.SessionAffinitySelector); ok && existingAffinity != nil {
+				existingAffinity.SetRebindOnModels(routingState.sessionAffinityRebindOnModels)
+				s.appliedRoutingState = &routingState
+			} else {
+				s.coreManager.SetSelector(newRoutingSelectorWithExisting(routingState, s.coreManager.Selector()))
+				s.appliedRoutingState = &routingState
+			}
+		} else {
+			s.coreManager.SetSelector(newRoutingSelectorWithExisting(routingState, s.coreManager.Selector()))
+			s.appliedRoutingState = &routingState
+		}
 	}
 	s.applyRetryConfig(commit.cfg)
 	store := s.resolveCooldownStateStore(commit.cfg)
