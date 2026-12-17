@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	sdkAuth "github.com/router-for-me/CLIProxyAPI/v8/sdk/auth"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 )
 
@@ -67,7 +68,7 @@ func (h *Handler) PatchCredentialPriority(c *gin.Context) {
 		} else {
 			current.Metadata["priority"] = *desired
 		}
-		syncAuthFilePriorityAttribute(current)
+		sdkAuth.SyncCredentialPriority(current)
 		return nil
 	})
 	if errors.Is(errModify, errCredentialPriorityConflict) {
@@ -112,7 +113,7 @@ func credentialPriority(auth *coreauth.Auth) *int {
 			return &value
 		}
 	}
-	if value, ok := authFileIntValue(auth.Metadata["priority"]); ok {
+	if value, ok := sdkAuth.CredentialMetadataPriority(auth); ok {
 		return &value
 	}
 	return nil

@@ -425,3 +425,16 @@ func authFileIntValue(value any) (int, bool) {
 	}
 	return 0, false
 }
+
+// SyncCredentialPriority updates the scheduler attributes after a conditional priority edit.
+func SyncCredentialPriority(a *coreauth.Auth) {
+	syncAuthFilePriorityAttribute(a)
+}
+
+// CredentialMetadataPriority distinguishes an explicit zero from an absent priority.
+func CredentialMetadataPriority(a *coreauth.Auth) (int, bool) {
+	if a == nil {
+		return 0, false
+	}
+	return authFileIntValue(a.Metadata["priority"])
+}
