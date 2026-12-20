@@ -79,6 +79,8 @@ const (
 // StartAutoRefresh launches a background loop that evaluates auth freshness
 // every few seconds and triggers refresh operations when required.
 // Only one loop is kept alive; starting a new one cancels the previous run.
+// The same lifetime also drives the quota recovery loop, which lifts quota
+// cooldowns the upstream no longer enforces.
 func (m *Manager) StartAutoRefresh(parent context.Context, interval time.Duration) {
 	if interval <= 0 {
 		interval = refreshCheckInterval
@@ -104,6 +106,7 @@ func (m *Manager) StartAutoRefresh(parent context.Context, interval time.Duratio
 
 	loop.rebuild(time.Now())
 	go loop.run(ctx)
+	go m.runQuotaRecoveryLoop(ctx, quotaRecoveryInterval)
 }
 
 // StopAutoRefresh cancels the background refresh loop, if running.
