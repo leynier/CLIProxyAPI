@@ -2909,12 +2909,12 @@ func (m *Manager) pickNextLegacy(ctx context.Context, provider, model string, op
 					affinityCopy := cloneAuthSlice(liveAffinity)
 					if len(liveCandidates) == 0 {
 						m.mu.RUnlock()
-						freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, model, opts, checkNow)
+						freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, provider, model, opts, checkNow)
 						return nil, affinityCopy, freshTransient, &Error{Code: "auth_not_found", Message: "no auth available"}
 					}
 					_, freshSelectorAuths, errFresh := m.availableAuthsForSelector(ctx, selector, liveCandidates, provider, model, checkNow, schedulerAcross, opts.Headers)
 					m.mu.RUnlock()
-					freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, model, opts, checkNow)
+					freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, provider, model, opts, checkNow)
 					if errFresh != nil {
 						return nil, affinityCopy, freshTransient, errFresh
 					}
@@ -3489,12 +3489,12 @@ func (m *Manager) pickNextMixedLegacy(ctx context.Context, providers []string, m
 					affinityCopy := cloneAuthSlice(liveAffinity)
 					if len(liveCandidates) == 0 {
 						m.mu.RUnlock()
-						freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, model, opts, checkNow)
+						freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, "mixed", model, opts, checkNow)
 						return nil, affinityCopy, freshTransient, &Error{Code: "auth_not_found", Message: "no auth available"}
 					}
 					_, freshSelectorAuths, errFresh := m.availableAuthsForSelector(ctx, selector, liveCandidates, "mixed", model, checkNow, schedulerAcross, opts.Headers)
 					m.mu.RUnlock()
-					freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, model, opts, checkNow)
+					freshTransient := m.transientlyUnavailableSessionAffinityAuthIDs(ctx, selector, affinityCopy, "mixed", model, opts, checkNow)
 					if errFresh != nil {
 						return nil, affinityCopy, freshTransient, errFresh
 					}
