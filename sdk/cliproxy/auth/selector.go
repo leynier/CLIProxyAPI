@@ -2620,7 +2620,7 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 			return nil
 		}
 		freshAvailable, freshAvailability, freshTransient, errRefresh := liveEval.refreshCandidates(checkNow)
-		if _, weighted := s.fallback.(*WeightedRoundRobinSelector); weighted {
+		if _, weighted := fallback.(*WeightedRoundRobinSelector); weighted {
 			freshAvailability = positiveWeightAuths(freshAvailability)
 			freshAvailable = positiveWeightAuths(freshAvailable)
 		}
@@ -2637,6 +2637,9 @@ func (s *SessionAffinitySelector) Pick(ctx context.Context, provider, model stri
 		}
 		available = freshAvailable
 		fallbackAuths = highestPriorityAuths(available)
+		if policy.PriorityPrecedence {
+			available = fallbackAuths
+		}
 		return nil
 	}
 
